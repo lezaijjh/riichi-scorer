@@ -2,10 +2,14 @@
 
 import type * as Ort from "onnxruntime-web/wasm";
 import {
+  aabb,
+  countPinPips,
   decodeOutput,
+  focusHandDetections,
   letterboxFor,
   RED_FIVE_THRESHOLD,
   redInkRatio,
+  refinePinTile,
   type Detection,
 } from "./postprocess";
 
@@ -168,6 +172,31 @@ function markRedFives(source: HTMLCanvasElement, detections: Detection[]) {
   }
 }
 
+function refinePinTiles(source: HTMLCanvasElement, detections: Detection[]) {
+  for (const d of detections) {
+    if (d.tile !== "2p" && d.tile !== "4p") continue;
+    const box = aabb(d);
+    const insetX = box.ew * 0.18;
+    const insetY = box.eh * 0.16;
+    const x = Math.max(0, Math.round(box.x1 + insetX));
+    const y = Math.max(0, Math.round(box.y1 + insetY));
+    const w = Math.min(source.width - x, Math.max(8, Math.round(box.ew - insetX * 2)));
+    const h = Math.min(source.height - y, Math.max(8, Math.round(box.eh - insetY * 2)));
+    if (w < 8 || h < 8) continue;
+    const sample = document.createElement("canvas");
+    sample.width = 60;
+    sample.height = 80;
+    const sctx = sample.getContext("2d", { willReadFrequently: true })!;
+    sctx.drawImage(source, x, y, w, h, 0, 0, 60, 80);
+    const { data } = sctx.getImageData(0, 0, 60, 80);
+    const gray = new Uint8Array(60 * 80);
+    for (let i = 0; i < gray.length; i++) {
+      gray[i] = Math.round(data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114);
+    }
+    d.tile = refinePinTile(d.tile, countPinPips(gray, 60, 80));
+  }
+}
+
 export async function detectTiles(source: HTMLCanvasElement): Promise<Detection[]> {
   const { ort, session } = await loadDetector();
   const { out, box } = toTensorData(source);
@@ -175,8 +204,9 @@ export async function detectTiles(source: HTMLCanvasElement): Promise<Detection[
   const result = await session.run({ [session.inputNames[0]]: input });
   const output = result[session.outputNames[0]];
   const detections = decodeOutput(output.data as Float32Array, output.dims, box);
+  refinePinTiles(source, detections);
   markRedFives(source, detections);
-  return detections;
+  return focusHandDetections(detections);
 }
 
 export function formatLoadProgress(state: DetectorLoadState): string {

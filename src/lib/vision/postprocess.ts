@@ -116,6 +116,136 @@ export function letterboxFor(width: number, height: number, size: number): Lette
 }
 
 /**
+ * Keep the photographed hand and drop tiles from the rest of the table.
+ * Close-up shots of one hand stay unchanged; overhead shots keep the nearest
+ * coherent group, plus nearby melds of similar size.
+ */
+export function focusHandDetections(detections: Detection[]): Detection[] {
+  if (detections.length <= 1) return detections;
+  const items = detections.map((d) => {
+    const box = aabb(d);
+    return { d, box, size: Math.max(box.ew, box.eh) };
+  });
+  const parent = items.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i];
+      const b = items[j];
+      const gapX = Math.max(0, Math.max(a.box.x1, b.box.x1) - Math.min(a.box.x2, b.box.x2));
+      const gapY = Math.max(0, Math.max(a.box.y1, b.box.y1) - Math.min(a.box.y2, b.box.y2));
+      const avg = (a.size + b.size) / 2;
+      const sizeRatio = Math.min(a.size, b.size) / Math.max(a.size, b.size);
+      if (sizeRatio >= 0.7 && gapX <= avg * 1.15 && gapY <= avg * 0.9) parent[find(i)] = find(j);
+    }
+  }
+  const clustered = new Map<number, typeof items>();
+  items.forEach((item, i) => {
+    const root = find(i);
+    const list = clustered.get(root) ?? [];
+    list.push(item);
+    clustered.set(root, list);
+  });
+  const groups = [...clustered.values()];
+  let merged = true;
+  while (merged) {
+    merged = false;
+    merge: for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        const a = groups[i];
+        const b = groups[j];
+        const sizeA = a.reduce((s, x) => s + x.size, 0) / a.length;
+        const sizeB = b.reduce((s, x) => s + x.size, 0) / b.length;
+        const cyA = a.reduce((s, x) => s + x.d.cy, 0) / a.length;
+        const cyB = b.reduce((s, x) => s + x.d.cy, 0) / b.length;
+        const sizeRatio = Math.min(sizeA, sizeB) / Math.max(sizeA, sizeB);
+        if (sizeRatio >= 0.78 && Math.abs(cyA - cyB) <= Math.max(sizeA, sizeB) * 0.55) {
+          groups[i] = a.concat(b);
+          groups.splice(j, 1);
+          merged = true;
+          break merge;
+        }
+      }
+    }
+  }
+  const scored = groups
+    .map((c) => {
+      const size = c.reduce((s, x) => s + x.size, 0) / c.length;
+      return { c, size, n: c.length, score: size * Math.sqrt(c.length) };
+    })
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  if (!best || best.n >= detections.length * 0.85) return detections;
+  const kept = [best];
+  for (const group of scored.slice(1)) {
+    if (group.n < 2 || group.size < best.size * 0.78) continue;
+    const close = group.c.some((x) =>
+      best.c.some((y) => Math.hypot(x.d.cx - y.d.cx, x.d.cy - y.d.cy) < best.size * 3.2),
+    );
+    if (close) kept.push(group);
+  }
+  const focused = kept.flatMap((g) => g.c.map((x) => x.d));
+  return focused.length >= 4 ? focused : detections;
+}
+
+/** Count round pips on a pin tile face. Returns null when the crop is unreadable. */
+export function countPinPips(gray: Uint8ClampedArray | Uint8Array, width: number, height: number): number | null {
+  if (width < 8 || height < 8) return null;
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) mask[i] = gray[i] < 95 ? 1 : 0;
+  const seen = new Uint8Array(width * height);
+  const area = width * height;
+  let count = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const start = y * width + x;
+      if (seen[start] || !mask[start]) continue;
+      let n = 0;
+      let minx = x;
+      let maxx = x;
+      let miny = y;
+      let maxy = y;
+      const stack = [start];
+      seen[start] = 1;
+      while (stack.length) {
+        const p = stack.pop()!;
+        n++;
+        const px = p % width;
+        const py = (p / width) | 0;
+        minx = Math.min(minx, px);
+        maxx = Math.max(maxx, px);
+        miny = Math.min(miny, py);
+        maxy = Math.max(maxy, py);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const nx = px + dx;
+          const ny = py + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const ni = ny * width + nx;
+          if (!seen[ni] && mask[ni]) {
+            seen[ni] = 1;
+            stack.push(ni);
+          }
+        }
+      }
+      const aspect = (maxx - minx + 1) / Math.max(1, maxy - miny + 1);
+      if (n >= area * 0.015 && n <= area * 0.16 && aspect > 0.55 && aspect < 1.7) count++;
+    }
+  }
+  return count;
+}
+
+export function refinePinTile(tile: Tile, pipCount: number | null): Tile {
+  if (pipCount !== 2 && pipCount !== 4) return tile;
+  if (tile === "2p" || tile === "4p") return `${pipCount}p`;
+  return tile;
+}
+
+/**
  * Share of red among the coloured "ink" pixels of a tile face.
  * A normal 5 has some red (萬 character / centre pip), a red five is almost all red.
  */

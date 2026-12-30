@@ -276,12 +276,12 @@ export function PhotoCapture({
                         editing?.kind === "concealed" && editing.index === i && "-translate-y-1",
                       )}
                     >
-                      <Tile tile={t} size="sm" highlight={editing?.kind === "concealed" && editing.index === i} />
+                      <Tile tile={t} size="md" highlight={editing?.kind === "concealed" && editing.index === i} />
                     </button>
                   ))}
                   {grouped.winTile && (
                     <button type="button" onClick={() => setEditing({ kind: "win" })} className="ml-2 flex flex-col items-center gap-0.5">
-                      <Tile tile={grouped.winTile} size="sm" highlight={editing?.kind === "win"} />
+                      <Tile tile={grouped.winTile} size="md" highlight={editing?.kind === "win"} />
                       <span className="text-[10px] text-amber-600">和了牌</span>
                     </button>
                   )}
@@ -297,7 +297,7 @@ export function PhotoCapture({
                           <button key={j} type="button" onClick={() => setEditing({ kind: "meld", meld: i, index: j })}>
                             <Tile
                               tile={t}
-                              size="sm"
+                              size="md"
                               faceDown={m.type === "ankan" && (j === 0 || j === 3)}
                               highlight={editing?.kind === "meld" && editing.meld === i && editing.index === j}
                             />
@@ -326,7 +326,7 @@ export function PhotoCapture({
               <div className="flex flex-wrap gap-0.5">
                 {doraTiles.map((t, i) => (
                   <button key={i} type="button" onClick={() => setEditing({ kind: "dora", index: i })}>
-                    <Tile tile={t} size="sm" highlight={editing?.kind === "dora" && editing.index === i} />
+                    <Tile tile={t} size="md" highlight={editing?.kind === "dora" && editing.index === i} />
                   </button>
                 ))}
               </div>
