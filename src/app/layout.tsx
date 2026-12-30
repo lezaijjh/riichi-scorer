@@ -32,6 +32,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="zh-CN" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         {children}
+        <footer className="mt-auto border-t px-4 pt-4 pb-28 text-center text-xs text-muted-foreground">
+          本程序以 AGPL-3.0 开源。
+          <a
+            href="https://github.com/lezaijjh/riichi-scorer"
+            className="ml-1 underline underline-offset-4 hover:text-foreground"
+          >
+            获取源码
+          </a>
+        </footer>
         <Toaster position="top-center" richColors />
       </body>
     </html>
