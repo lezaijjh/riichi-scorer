@@ -36,6 +36,9 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ code: 
       if (!actionSeatsValid(body.action, data.config.playerCount)) {
         return Response.json({ error: "座位信息无效" }, { status: 400 });
       }
+      if (data.actions.length >= 400) {
+        return Response.json({ error: "这局记录已满，请新建对局" }, { status: 400 });
+      }
       data.actions.push({ ...body.action, at: Date.now() });
       break;
     }
