@@ -2,7 +2,6 @@
 
 网页版日本立直麻将工具：拍照识别手牌并自动算番，支持三人、四人，东风战和半庄战。同一桌的人可以用各自的手机，通过房间码同步记分。
 
-在线使用：<https://riichi-scorer.apps.grok.bot>
 
 源码：<https://github.com/lezaijjh/riichi-scorer>
 
