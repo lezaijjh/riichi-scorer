@@ -76,7 +76,7 @@ export const DEFAULT_RULES: Rules = {
 export interface YakuResult {
   /** Stable id, e.g. "riichi", "pinfu", "kokushi". */
   id: string;
-  /** Japanese name, e.g. "立直". */
+  /** Display name in Simplified Chinese, e.g. "立直". */
   name: string;
   /** Han value (for yakuman: 13 per yakuman, 26 for double). */
   han: number;

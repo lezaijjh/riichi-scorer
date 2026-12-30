@@ -5,7 +5,7 @@ import { calculateScore } from "@/lib/mahjong";
 import type { Rules, ScoreOutcome } from "@/lib/mahjong/types";
 import { ContextForm, type ContextDraft } from "./context-form";
 import { HandEditor, type HandDraft } from "./hand-editor";
-import { ScoreResultView } from "./score-result";
+import { ScoreResultBar, ScoreResultView } from "./score-result";
 
 export function useScore(draft: HandDraft, ctx: ContextDraft, rules: Rules): ScoreOutcome | null {
   return useMemo(() => {
@@ -39,6 +39,7 @@ export function Calculator({
   lockTable,
   hideRiichi,
   footer,
+  mobileBar = "page",
 }: {
   draft: HandDraft;
   onDraftChange: (d: HandDraft) => void;
@@ -50,32 +51,37 @@ export function Calculator({
   lockTable?: boolean;
   hideRiichi?: boolean;
   footer?: React.ReactNode;
+  /** "page" pins a result bar on small screens; "none" leaves that to the parent (dialogs). */
+  mobileBar?: "page" | "none";
 }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-6">
-        <HandEditor
-          value={draft}
-          onChange={onDraftChange}
-          playerCount={ctx.playerCount}
-          akaDora={rules.akaDora}
-          showUra={ctx.riichi}
-        />
-        <div className="rounded-xl border bg-card p-4">
-          <h3 className="mb-3 text-sm font-semibold">和了状况</h3>
-          <ContextForm
-            value={ctx}
-            onChange={onCtxChange}
-            lockSeats={lockSeats}
-            lockTable={lockTable}
-            hideRiichi={hideRiichi}
+    <>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-6">
+          <HandEditor
+            value={draft}
+            onChange={onDraftChange}
+            playerCount={ctx.playerCount}
+            akaDora={rules.akaDora}
+            showUra={ctx.riichi}
           />
+          <div className="rounded-xl border bg-card p-4">
+            <h3 className="mb-3 text-sm font-semibold">和了状况</h3>
+            <ContextForm
+              value={ctx}
+              onChange={onCtxChange}
+              lockSeats={lockSeats}
+              lockTable={lockTable}
+              hideRiichi={hideRiichi}
+            />
+          </div>
+        </div>
+        <div className="hidden space-y-3 lg:sticky lg:top-4 lg:block lg:self-start">
+          <ScoreResultView outcome={outcome} tsumo={ctx.tsumo} />
+          {footer}
         </div>
       </div>
-      <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        <ScoreResultView outcome={outcome} tsumo={ctx.tsumo} />
-        {footer}
-      </div>
-    </div>
+      {mobileBar === "page" && outcome && <ScoreResultBar outcome={outcome} tsumo={ctx.tsumo} />}
+    </>
   );
 }
