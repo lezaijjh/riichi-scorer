@@ -10,7 +10,6 @@ import {
 } from "./postprocess";
 
 const MODEL_URL = "/models/tiles.onnx";
-const WASM_URL = "/ort/ort-wasm-simd-threaded.wasm";
 const INPUT_SIZE = 1280;
 /** Longest side we keep from the photo; enough detail for the red-five check. */
 const MAX_SOURCE = 2048;
@@ -77,30 +76,10 @@ async function fetchWithProgress(
 export function loadDetector() {
   sessionPromise ??= (async () => {
     setLoadState({ status: "loading", loaded: 0, total: 0 });
-    let modelLoaded = 0;
-    let modelTotal = 0;
-    let wasmLoaded = 0;
-    let wasmTotal = 0;
-    const report = () => {
-      setLoadState({
-        status: "loading",
-        loaded: modelLoaded + wasmLoaded,
-        total: (modelTotal || 0) + (wasmTotal || 0),
-      });
-    };
-
-    const [modelBuf] = await Promise.all([
-      fetchWithProgress(MODEL_URL, (loaded, total) => {
-        modelLoaded = loaded;
-        modelTotal = total;
-        report();
-      }),
-      fetchWithProgress(WASM_URL, (loaded, total) => {
-        wasmLoaded = loaded;
-        wasmTotal = total;
-        report();
-      }),
-    ]);
+    const modelBuf = await fetchWithProgress(MODEL_URL, (loaded, total) => {
+      if (loadState.status === "error") return;
+      setLoadState({ status: "loading", loaded, total });
+    });
 
     const ort = await import("onnxruntime-web/wasm");
     ort.env.wasm.wasmPaths = "/ort/";

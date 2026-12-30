@@ -37,8 +37,10 @@ export function JoinRoomForm() {
           <ArrowRight />
         </Button>
       </div>
-      {clean.length > 0 && clean.length < 6 && (
-        <p className="text-xs text-muted-foreground">房间码是 6 位，还差 {remain} 位。</p>
+      {code.trim().length > 0 && clean.length < 6 && (
+        <p className="text-xs text-muted-foreground">
+          {clean.length > 0 ? `房间码是 6 位，还差 ${remain} 位。` : "请输入 6 位房间码，或粘贴房间链接。"}
+        </p>
       )}
     </form>
   );
