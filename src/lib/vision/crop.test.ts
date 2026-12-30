@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FULL_CROP,
+  cropPointerMode,
   cropToPixels,
   isFullCrop,
   moveCrop,
@@ -75,5 +76,19 @@ describe("moveCrop and resizeCrop", () => {
     expect(box.y).toBeCloseTo(0.1);
     expect(box.w).toBeCloseTo(0.5);
     expect(box.h).toBeCloseTo(0.5);
+  });
+});
+
+describe("cropPointerMode", () => {
+  it("draws a new box on a full-image crop even when a handle is under the pointer", () => {
+    expect(cropPointerMode(true, "w", true)).toBe("draw");
+    expect(cropPointerMode(true, "se", true)).toBe("draw");
+    expect(cropPointerMode(true, null, true)).toBe("draw");
+  });
+
+  it("resizes from a handle and moves from inside after the box is partial", () => {
+    expect(cropPointerMode(false, "se", false)).toBe("resize");
+    expect(cropPointerMode(false, null, true)).toBe("move");
+    expect(cropPointerMode(false, null, false)).toBe("draw");
   });
 });

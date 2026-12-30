@@ -78,6 +78,20 @@ export function rectFromPoints(x1: number, y1: number, x2: number, y2: number): 
   return normalizeCrop({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
 }
 
+export type CropPointerMode = "draw" | "move" | "resize";
+
+/**
+ * Decide how a pointer-down should edit the crop.
+ * A full-image box always starts a new draw: on a phone the edge handles sit
+ * on the photo border, and a 22px hit target otherwise steals the first drag
+ * that is meant to isolate the hand.
+ */
+export function cropPointerMode(full: boolean, handle: CropHandle | null, inside: boolean): CropPointerMode {
+  if (!full && handle) return "resize";
+  if (!full && inside) return "move";
+  return "draw";
+}
+
 export function cropCanvas(source: HTMLCanvasElement, rect: CropRect): HTMLCanvasElement {
   if (isFullCrop(rect)) return source;
   const { x, y, w, h } = cropToPixels(rect, source.width, source.height);

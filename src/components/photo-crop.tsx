@@ -5,6 +5,7 @@ import {
   FULL_CROP,
   MIN_CROP_SIZE,
   clamp01,
+  cropPointerMode,
   isFullCrop,
   moveCrop,
   rectFromPoints,
@@ -48,10 +49,15 @@ export function PhotoCrop({
   disabled?: boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const image = useRef<HTMLImageElement>(null);
   const drag = useRef<Drag | null>(null);
 
+  function surfaceBox() {
+    return (image.current ?? stage.current)!.getBoundingClientRect();
+  }
+
   function toNorm(clientX: number, clientY: number) {
-    const box = stage.current!.getBoundingClientRect();
+    const box = surfaceBox();
     return {
       x: clamp01((clientX - box.left) / Math.max(1, box.width)),
       y: clamp01((clientY - box.top) / Math.max(1, box.height)),
@@ -59,7 +65,7 @@ export function PhotoCrop({
   }
 
   function hitHandle(clientX: number, clientY: number): CropHandle | null {
-    const box = stage.current!.getBoundingClientRect();
+    const box = surfaceBox();
     const hit = 22;
     for (const handle of HANDLES) {
       const pos = HANDLE_POS[handle];
@@ -76,11 +82,12 @@ export function PhotoCrop({
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = toNorm(e.clientX, e.clientY);
     const handle = hitHandle(e.clientX, e.clientY);
-    if (handle) {
+    const mode = cropPointerMode(isFullCrop(value), handle, pointInRect(p.x, p.y, value));
+    if (mode === "resize" && handle) {
       drag.current = { kind: "resize", handle, origin: value };
       return;
     }
-    if (!isFullCrop(value) && pointInRect(p.x, p.y, value)) {
+    if (mode === "move") {
       drag.current = { kind: "move", startX: p.x, startY: p.y, origin: value };
       return;
     }
@@ -145,7 +152,7 @@ export function PhotoCrop({
       onKeyDown={onKeyDown}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="待框选的牌面照片" className="block w-full" draggable={false} />
+      <img ref={image} src={src} alt="待框选的牌面照片" className="block w-full" draggable={false} />
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute bg-black/45" style={{ left: 0, top: 0, right: 0, height: `${value.y * 100}%` }} />
         <div
