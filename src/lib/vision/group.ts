@@ -15,12 +15,15 @@ const median = (xs: number[]) => {
 
 const shape = (t: Tile) => (t[0] === "0" ? `5${t[1]}` : t);
 
-function classifyMeld(tiles: Tile[]): Meld | null {
+function classifyMeld(tiles: Tile[], sideways: boolean[]): Meld | null {
   const shapes = tiles.map(shape);
   const same = shapes.every((s) => s === shapes[0]);
-  if (tiles.length === 4 && same) return { type: "minkan", tiles };
-  if (tiles.length === 3 && same) return { type: "pon", tiles };
-  if (tiles.length === 3) {
+  // A called tile is turned sideways; require that cue so a neat row of the hand
+  // is not mistaken for a row of melds.
+  const called = sideways.some(Boolean);
+  if (tiles.length === 4 && same && called) return { type: "minkan", tiles };
+  if (tiles.length === 3 && same && called) return { type: "pon", tiles };
+  if (tiles.length === 3 && called) {
     const suit = shapes[0][1];
     if (suit !== "z" && shapes.every((s) => s[1] === suit)) {
       const nums = shapes.map((s) => Number(s[0])).sort((a, b) => a - b);
@@ -31,14 +34,32 @@ function classifyMeld(tiles: Tile[]): Meld | null {
     }
   }
   // A closed kan shows two faces between two face-down tiles the model does not see.
-  if (tiles.length === 2 && same) return { type: "ankan", tiles: [tiles[0], tiles[0], tiles[1], tiles[1]] };
+  if (tiles.length === 2 && same && called) {
+    return { type: "ankan", tiles: [tiles[0], tiles[0], tiles[1], tiles[1]] };
+  }
   return null;
+}
+
+function readingOrder(detections: Detection[]): Detection[] {
+  if (detections.length === 0) return [];
+  const items = detections.map((d) => ({ d, box: aabb(d) }));
+  const tileH = median(items.map((i) => Math.max(i.box.ew, i.box.eh)));
+  const byY = [...items].sort((a, b) => a.d.cy - b.d.cy);
+  const rows: (typeof items)[] = [];
+  for (const it of byY) {
+    const row = rows.find((r) => Math.abs(median(r.map((x) => x.d.cy)) - it.d.cy) < tileH * 0.6);
+    if (row) row.push(it);
+    else rows.push([it]);
+  }
+  return rows.flatMap((row) => [...row].sort((a, b) => a.d.cx - b.d.cx).map((x) => x.d));
 }
 
 /**
  * Guess how a photo of a winning hand is laid out:
  * the longest run of touching tiles is the concealed hand, a lone tile right after it
- * is the winning tile, and other short groups are melds.
+ * is the winning tile, and a separated group that contains a sideways tile is a meld.
+ * When the photo is not laid out that way, every tile goes into the hand in reading order
+ * so the player can rearrange it.
  */
 export function groupDetections(detections: Detection[]): GroupedHand {
   const notes: string[] = [];
@@ -48,7 +69,6 @@ export function groupDetections(detections: Detection[]): GroupedHand {
   const tileW = median(items.map((i) => Math.min(i.box.ew, i.box.eh)));
   const tileH = median(items.map((i) => Math.max(i.box.ew, i.box.eh)));
 
-  // Rows: cluster by vertical centre.
   const byY = [...items].sort((a, b) => a.d.cy - b.d.cy);
   const rows: (typeof items)[] = [];
   for (const it of byY) {
@@ -57,7 +77,6 @@ export function groupDetections(detections: Detection[]): GroupedHand {
     else rows.push([it]);
   }
 
-  // Groups: split each row where the horizontal gap is clearly wider than the usual seam.
   type Group = { tiles: typeof items; row: number; x1: number; x2: number };
   const groups: Group[] = [];
   rows.forEach((row, rowIndex) => {
@@ -75,6 +94,23 @@ export function groupDetections(detections: Detection[]): GroupedHand {
   });
 
   const main = groups.reduce((a, b) => (b.tiles.length > a.tiles.length ? b : a));
+  const fallback = () => {
+    const ordered = readingOrder(detections);
+    const winTile = ordered.length > 0 ? ordered[ordered.length - 1].tile : null;
+    const concealed = ordered.slice(0, -1).map((d) => d.tile);
+    return {
+      concealed,
+      winTile,
+      melds: [] as Meld[],
+      notes: [
+        "照片里的牌没有排成常见的和了形状，已按从左到右、从上到下全部放入手牌。请删改，并自行标出副露与和了牌。",
+      ],
+    };
+  };
+
+  // A real concealed hand is one long touching run. Short fragments mean the photo is messy.
+  if (main.tiles.length < 4) return fallback();
+
   const concealed = main.tiles.map((t) => t.d.tile);
   let winTile: Tile | null = null;
   const melds: Meld[] = [];
@@ -87,22 +123,32 @@ export function groupDetections(detections: Detection[]): GroupedHand {
     winTile = winCandidate.tiles[0].d.tile;
   }
 
+  let uncertain = false;
   for (const g of rest) {
     if (g === winCandidate && winTile) continue;
     const tiles = g.tiles.map((t) => t.d.tile);
-    const meld = g.tiles.length >= 2 && g.tiles.length <= 4 ? classifyMeld(tiles) : null;
-    if (meld) {
-      melds.push(meld);
-    } else {
+    const meld =
+      g.tiles.length >= 2 && g.tiles.length <= 4
+        ? classifyMeld(
+            tiles,
+            g.tiles.map((t) => t.d.sideways),
+          )
+        : null;
+    if (meld) melds.push(meld);
+    else {
       concealed.push(...tiles);
-      notes.push(`有 ${tiles.length} 张牌无法判断归属，已放入手牌，请检查`);
+      uncertain = true;
     }
   }
+  if (uncertain) return fallback();
   if (melds.some((m) => m.type === "ankan")) notes.push("根据两张同牌推测为暗杠，请确认");
+
+  const total = concealed.length + (winTile ? 1 : 0) + melds.length * 3;
+  if (total !== 14) return fallback();
 
   if (!winTile && concealed.length > 0) {
     winTile = concealed.pop()!;
-    notes.push("未找到单独放置的和了牌，已默认最右边一张，请确认");
+    notes.push("未找到单独放置的和了牌，已默认手牌最右边一张，请确认");
   }
   return { concealed, winTile, melds, notes };
 }

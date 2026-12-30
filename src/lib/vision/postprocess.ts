@@ -94,7 +94,16 @@ export function decodeOutput(
   for (const c of candidates) {
     if (kept.every((k) => iou(k.box, c.box) < iouThreshold)) kept.push(c);
   }
-  return kept.map(({ box: _box, ...d }) => d);
+  return kept.map((c) => ({
+    tile: c.tile,
+    score: c.score,
+    cx: c.cx,
+    cy: c.cy,
+    w: c.w,
+    h: c.h,
+    angle: c.angle,
+    sideways: c.sideways,
+  }));
 }
 
 export function letterboxFor(width: number, height: number, size: number): Letterbox {

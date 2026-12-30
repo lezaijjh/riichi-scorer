@@ -276,6 +276,13 @@ export function replay(room: RoomData): GameState {
   return state;
 }
 
+/** Score change each seat would see if `action` were applied now. */
+export function previewDeltas(state: GameState, action: GameAction): number[] {
+  const next = applyAction({ ...state, finished: false, final: null }, action);
+  // Use the hand log so end-of-game adjustments (leftover sticks) do not skew the preview.
+  return next.log[next.log.length - 1]?.deltas ?? state.scores.map(() => 0);
+}
+
 export function formatPoints(n: number) {
   return fmt(n);
 }

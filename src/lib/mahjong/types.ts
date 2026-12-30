@@ -125,6 +125,21 @@ export interface ScoreResult {
   payment: Payment;
   /** Human-readable decomposition chosen, e.g. ["123m", "456p", "777z", "11s", "789s"]. */
   decomposition: string[];
+  /** Wait shape of the chosen interpretation. */
+  wait?: WaitType;
+  /** Structured form of `decomposition` (same order): concealed groups first, then called melds. */
+  groups?: DecompositionGroup[];
+}
+
+export type WaitType = "ryanmen" | "kanchan" | "penchan" | "shanpon" | "tanki" | "kokushi" | "kokushi-13";
+
+export interface DecompositionGroup {
+  kind: "sequence" | "triplet" | "pair" | "kokushi" | MeldType;
+  tiles: Tile[];
+  /** True for called melds (chi/pon/minkan). */
+  open: boolean;
+  /** The group completed by the winning tile. */
+  containsWinTile: boolean;
 }
 
 export interface ScoreError {

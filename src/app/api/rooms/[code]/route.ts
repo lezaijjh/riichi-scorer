@@ -8,7 +8,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ code: s
   const { code } = await ctx.params;
   const room = await getRoom(code);
   if (!room) return Response.json({ error: "房间不存在" }, { status: 404 });
-  const since = Number(request.nextUrl.searchParams.get("since"));
+  const sinceParam = request.nextUrl.searchParams.get("since");
+  const since = sinceParam === null || sinceParam === "" ? NaN : Number(sinceParam);
   if (Number.isFinite(since) && since === room.version) {
     return Response.json({ unchanged: true, version: room.version }, { headers: { "cache-control": "no-store" } });
   }

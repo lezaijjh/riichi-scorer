@@ -43,3 +43,5 @@ next-env.d.ts
 .pglite/
 /ml/.venv/
 /public/ort/
+scripts/oracle/.venv/
+scripts/oracle/mismatches.json

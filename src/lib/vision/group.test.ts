@@ -31,8 +31,10 @@ describe("groupDetections", () => {
   it("detects melds placed apart from the hand", () => {
     const hand = row(["1m", "2m", "3m", "4p", "5p", "6p", "7s"], 0);
     const win = tile("7s", 7 * (W + 2) + 40);
-    const pon = row(["5z", "5z", "5z"], 900);
-    const chi = row(["3s", "1s", "2s"], 1200);
+    const sidewaysRow = (tiles: string[], x: number) =>
+      tiles.map((t, i) => tile(t, x + i * (H + 2), 100, true));
+    const pon = sidewaysRow(["5z", "5z", "5z"], 900);
+    const chi = sidewaysRow(["3s", "1s", "2s"], 1200);
     const g = groupDetections([...hand, win, ...pon, ...chi]);
     expect(g.winTile).toBe("7s");
     expect(g.melds).toEqual([
@@ -42,9 +44,22 @@ describe("groupDetections", () => {
   });
 
   it("defaults the winning tile to the rightmost tile when none is separated", () => {
-    const g = groupDetections(row(["1m", "1m", "2p"], 0));
-    expect(g.winTile).toBe("2p");
-    expect(g.concealed).toEqual(["1m", "1m"]);
+    const tiles = ["1m", "2m", "3m", "4p", "5p", "6p", "2s", "3s", "4s", "6s", "6s", "7s", "8s", "9s"];
+    const g = groupDetections(row(tiles, 0));
+    expect(g.winTile).toBe("9s");
+    expect(g.concealed).toEqual(tiles.slice(0, 13));
+    expect(g.melds).toEqual([]);
     expect(g.notes.length).toBe(1);
+  });
+
+  it("does not invent melds when the tiles are scattered across rows", () => {
+    const g = groupDetections([
+      ...row(["7p", "8p", "9p"], 400, 40),
+      ...row(["5m", "6m", "7m", "7z", "7z"], 0, 140),
+      ...row(["1m", "2m", "3m"], 80, 260),
+    ]);
+    expect(g.melds).toEqual([]);
+    expect(g.concealed.length + (g.winTile ? 1 : 0)).toBe(11);
+    expect(g.notes[0]).toContain("请删改");
   });
 });
