@@ -62,7 +62,7 @@ export default function Home() {
             {
               icon: Camera,
               title: "拍照识别",
-              body: "手牌横排摆好，和了牌稍微隔开，副露放在右侧。识别在手机本地完成，照片不会上传。",
+              body: "手牌横排摆好，和了牌稍微隔开，副露放在右侧。选完图后可以框选要识别的区域。识别在手机本地完成，照片不会上传。",
             },
             {
               icon: Calculator,
