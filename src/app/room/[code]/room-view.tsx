@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Check,
-  Copy,
   Flag,
   History,
   Loader2,
@@ -15,9 +13,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { AdjustDialog, AbortDialog, DrawDialog } from "@/components/room/round-dialogs";
+import { RoomShare } from "@/components/room/room-share";
 import { WinDialog } from "@/components/room/win-dialog";
 import {
   AlertDialog,
@@ -30,9 +28,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { replay, roundLabel, seatWind, WIND_NAMES } from "@/lib/game/engine";
-import type { GameAction, GameState } from "@/lib/game/types";
+import type { GameAction, GameState, WinRecord } from "@/lib/game/types";
 import { getMySeat, rememberRoom, setMySeat } from "@/lib/local";
 import { useRoom } from "@/lib/use-room";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export function RoomView({ code }: { code: string }) {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -63,16 +63,6 @@ export function RoomView({ code }: { code: string }) {
 
   async function submit(action: GameAction) {
     return mutate({ op: "push", action });
-  }
-
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.info(`房间码：${code}`);
-    }
   }
 
   if (status === "loading") {
@@ -107,12 +97,8 @@ export function RoomView({ code }: { code: string }) {
   return (
     <>
       <AppHeader
-        title={
-          <button type="button" onClick={() => void copyCode()} className="flex items-center gap-1.5 font-mono tracking-[0.25em]">
-            {code}
-            {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-3.5 text-muted-foreground" />}
-          </button>
-        }
+        brand="static"
+        title={<RoomShare code={code} />}
         right={
           <div className="flex items-center gap-1">
             {!online && (
@@ -129,6 +115,7 @@ export function RoomView({ code }: { code: string }) {
                 setMySeat(code, s);
               }}
               onAdjust={() => setAdjustOpen(true)}
+              onRename={() => setRenameOpen(true)}
               onEnd={() => setEndOpen(true)}
             />
           </div>
@@ -221,11 +208,14 @@ export function RoomView({ code }: { code: string }) {
                       <div className="text-xs text-muted-foreground">{roundLabel(entry.round)}</div>
                       <div className="text-sm font-medium">{entry.summary}</div>
                       {entry.action.type === "win" &&
-                        entry.action.wins.map((w, i) => (
-                          <div key={i} className="mt-0.5 text-xs text-muted-foreground">
-                            {w.yaku?.join(" · ")}
-                          </div>
-                        ))}
+                        entry.action.wins.map((w, i) => {
+                          const line = namedYakuLine(w);
+                          return line ? (
+                            <div key={i} className="mt-0.5 text-xs text-muted-foreground">
+                              {line}
+                            </div>
+                          ) : null;
+                        })}
                       <div className="mt-1 flex flex-wrap gap-x-3 text-xs tabular-nums">
                         {entry.deltas.map((d, i) =>
                           d === 0 ? null : (
@@ -262,8 +252,8 @@ export function RoomView({ code }: { code: string }) {
             <Button size="lg" variant="secondary" onClick={() => setDrawOpen(true)}>
               流局
             </Button>
-            <Button size="lg" variant="outline" onClick={() => setAbortOpen(true)}>
-              途中
+            <Button size="lg" variant="outline" className="px-2 text-xs sm:px-3 sm:text-sm" onClick={() => setAbortOpen(true)}>
+              途中流局
             </Button>
           </div>
         </div>
@@ -273,6 +263,17 @@ export function RoomView({ code }: { code: string }) {
       <DrawDialog open={drawOpen} onOpenChange={setDrawOpen} state={state} saving={saving} onSubmit={submit} />
       <AbortDialog open={abortOpen} onOpenChange={setAbortOpen} state={state} saving={saving} onSubmit={submit} />
       <AdjustDialog open={adjustOpen} onOpenChange={setAdjustOpen} state={state} saving={saving} onSubmit={submit} />
+      <RenameDialog
+        open={renameOpen}
+        onOpenChange={setRenameOpen}
+        players={state.players}
+        saving={saving}
+        onSave={async (players) => {
+          const ok = await mutate({ op: "rename", players });
+          if (ok) setRenameOpen(false);
+          return ok;
+        }}
+      />
 
       <AlertDialog open={endOpen} onOpenChange={setEndOpen}>
         <AlertDialogContent>
@@ -352,17 +353,90 @@ function FinalBoard({ state }: { state: GameState }) {
   );
 }
 
+function namedYakuLine(w: WinRecord): string | null {
+  const names = (w.yaku ?? []).filter(Boolean);
+  if (names.length === 0) return null;
+  const hand =
+    w.yakuman > 0 ? (w.yakuman > 1 ? `${w.yakuman}倍役满` : "役满") : w.han >= 5 ? `${w.han}番` : `${w.han}番${w.fu}符`;
+  if (names.length === 1 && names[0] === hand) return null;
+  return names.join(" · ");
+}
+
+function RenameDialog({
+  open,
+  onOpenChange,
+  players,
+  saving,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  players: string[];
+  saving: boolean;
+  onSave: (players: string[]) => Promise<boolean>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>修改玩家名字</DialogTitle>
+          <DialogDescription>保存后会同步给已经打开这个房间的手机。</DialogDescription>
+        </DialogHeader>
+        {open && <RenameFields players={players} saving={saving} onSave={onSave} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RenameFields({
+  players,
+  saving,
+  onSave,
+}: {
+  players: string[];
+  saving: boolean;
+  onSave: (players: string[]) => Promise<boolean>;
+}) {
+  const [names, setNames] = useState(players);
+  const trimmed = names.map((n) => n.trim());
+  const valid = trimmed.every((n) => n.length >= 1 && n.length <= 16) && new Set(trimmed).size === trimmed.length;
+  return (
+    <>
+      <div className="space-y-2">
+        {names.map((name, i) => (
+          <Input
+            key={i}
+            value={name}
+            maxLength={16}
+            onChange={(e) => setNames(names.map((x, k) => (k === i ? e.target.value : x)))}
+            aria-label={`玩家 ${i + 1} 名字`}
+          />
+        ))}
+        {!valid && <p className="text-xs text-amber-700">名字不能为空，也不能重复，最长 16 个字。</p>}
+      </div>
+      <DialogFooter>
+        <Button disabled={!valid || saving} onClick={() => void onSave(trimmed)}>
+          {saving && <Loader2 className="animate-spin" />}
+          保存名字
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 function RoomMenu({
   state,
   mySeat,
   onSeat,
   onAdjust,
+  onRename,
   onEnd,
 }: {
   state: GameState;
   mySeat: number | null;
   onSeat: (s: number | null) => void;
   onAdjust: () => void;
+  onRename: () => void;
   onEnd: () => void;
 }) {
   return (
@@ -397,6 +471,10 @@ function RoomMenu({
               ))}
             </div>
           </div>
+          <Button variant="outline" className="w-full justify-start" onClick={onRename}>
+            <Pencil />
+            修改玩家名字
+          </Button>
           <Button variant="outline" className="w-full justify-start" onClick={onAdjust}>
             <Scale />
             手动调整点数
@@ -410,6 +488,18 @@ function RoomMenu({
           <Link href="/calc" className="block text-sm text-primary underline-offset-4 hover:underline">
             打开单局算番
           </Link>
+          <Link href="/" className="block text-sm text-primary underline-offset-4 hover:underline">
+            返回首页
+          </Link>
+          <p className="text-xs text-muted-foreground">
+            本程序以 AGPL-3.0 开源。
+            <a
+              href="https://github.com/lezaijjh/riichi-scorer"
+              className="ml-1 underline underline-offset-4 hover:text-foreground"
+            >
+              获取源码
+            </a>
+          </p>
         </div>
       </SheetContent>
     </Sheet>

@@ -7,32 +7,39 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { forgetRoom, getRecentRooms, type RecentRoom } from "@/lib/local";
+import { extractRoomCode } from "@/lib/room-code";
 
 export function JoinRoomForm() {
   const router = useRouter();
   const [code, setCode] = useState("");
-  const clean = code.trim().toUpperCase();
+  const clean = extractRoomCode(code);
+  const remain = Math.max(0, 6 - clean.length);
   return (
     <form
-      className="mt-4 flex gap-2"
+      className="mt-4 space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (clean.length >= 4) router.push(`/room/${clean}`);
+        if (clean.length === 6) router.push(`/room/${clean}`);
       }}
     >
-      <Input
-        value={code}
-        onChange={(e) => setCode(e.target.value.replace(/[^0-9a-zA-Z]/g, "").slice(0, 6))}
-        placeholder="例如 7KQ4MX"
-        autoCapitalize="characters"
-        autoComplete="off"
-        className="h-10 font-mono text-lg tracking-[0.3em] uppercase"
-        aria-label="房间码"
-      />
-      <Button type="submit" size="lg" disabled={clean.length < 4}>
-        加入
-        <ArrowRight />
-      </Button>
+      <div className="flex gap-2">
+        <Input
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          placeholder="房间码或房间链接"
+          autoCapitalize="characters"
+          autoComplete="off"
+          className="h-10 font-mono text-lg tracking-[0.3em] uppercase"
+          aria-label="房间码"
+        />
+        <Button type="submit" size="lg" disabled={clean.length !== 6}>
+          加入
+          <ArrowRight />
+        </Button>
+      </div>
+      {clean.length > 0 && clean.length < 6 && (
+        <p className="text-xs text-muted-foreground">房间码是 6 位，还差 {remain} 位。</p>
+      )}
     </form>
   );
 }

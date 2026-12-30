@@ -1,11 +1,12 @@
 "use client";
 
 import { Eraser, Trash2, Trophy, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { compareTiles, normalizeTile } from "@/lib/mahjong/tiles";
 import type { Meld, MeldType, Tile as TileId } from "@/lib/mahjong/types";
+import { preloadDetector } from "@/lib/vision/detector";
 import { cn } from "@/lib/utils";
 import { PhotoCapture } from "./photo-capture";
 import { Tile } from "./tile";
@@ -69,6 +70,10 @@ export function HandEditor({
 }) {
   const [target, setTarget] = useState<Target>("hand");
   const [selected, setSelected] = useState<number | "win" | null>(null);
+
+  useEffect(() => {
+    preloadDetector();
+  }, []);
 
   const needConcealed = 13 - value.melds.length * 3;
   const allTiles = handTiles(value);
@@ -153,6 +158,7 @@ export function HandEditor({
           label="拍宝牌指示牌"
           purpose="tiles"
           variant="outline"
+          showLoadStatus={false}
           onResult={({ tiles }) => onChange({ ...value, dora: tiles.slice(0, 5) })}
         />
         <Button

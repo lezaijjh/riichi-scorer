@@ -1,9 +1,11 @@
 "use client";
 
-import { AlertCircle, ChevronDown } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { LimitName, ScoreOutcome, Tile as TileId } from "@/lib/mahjong/types";
 import { parseTiles } from "@/lib/mahjong/tiles";
+import { cn } from "@/lib/utils";
 import { Tile } from "./tile";
 
 export const LIMIT_LABEL: Record<Exclude<LimitName, null>, string> = {
@@ -136,6 +138,79 @@ export function ScoreResultView({
           </details>
         )}
       </div>
+    </div>
+  );
+}
+
+export function scoreHeadline(outcome: Extract<ScoreOutcome, { ok: true }>): string {
+  if (outcome.yakumanMultiplier > 0) {
+    return outcome.yakumanMultiplier > 1 ? `${outcome.yakumanMultiplier}倍役满` : "役满";
+  }
+  if (outcome.limit) return `${outcome.han}番 ${LIMIT_LABEL[outcome.limit]}`;
+  return `${outcome.han}番 ${outcome.fu}符`;
+}
+
+export function ScoreResultBar({
+  outcome,
+  tsumo,
+}: {
+  outcome: ScoreOutcome;
+  tsumo: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const ok = outcome.ok;
+
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      <button
+        type="button"
+        className="mx-auto flex w-full max-w-5xl items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <div className="min-w-0 flex-1">
+          {ok ? (
+            <>
+              <div className="text-sm font-semibold">{scoreHeadline(outcome)}</div>
+              <div className="text-xl font-bold tabular-nums">{paymentText(outcome, tsumo)}</div>
+            </>
+          ) : (
+            <div className="text-sm text-amber-800">{outcome.message}</div>
+          )}
+        </div>
+        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+          {open ? "收起明细" : "役种明细"}
+          {open ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+        </span>
+      </button>
+      {open && (
+        <div className="mx-auto mt-2 max-h-[50dvh] max-w-5xl overflow-y-auto">
+          <ScoreResultView outcome={outcome} tsumo={tsumo} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ScoreResultCompact({
+  outcome,
+  tsumo,
+}: {
+  outcome: ScoreOutcome | null;
+  tsumo: boolean;
+}) {
+  if (!outcome) return null;
+  if (!outcome.ok) {
+    return (
+      <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        {outcome.message}
+      </div>
+    );
+  }
+  return (
+    <div className={cn("flex items-baseline justify-between gap-3 rounded-lg bg-emerald-950 px-3 py-2 text-emerald-50")}>
+      <span className="text-sm font-medium">{scoreHeadline(outcome)}</span>
+      <span className="text-lg font-bold tabular-nums">{paymentText(outcome, tsumo)}</span>
     </div>
   );
 }

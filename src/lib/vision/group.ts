@@ -6,6 +6,8 @@ export interface GroupedHand {
   winTile: Tile | null;
   melds: Meld[];
   notes: string[];
+  /** True when tiles were dumped in reading order because the layout was unclear. */
+  layoutUncertain: boolean;
 }
 
 const median = (xs: number[]) => {
@@ -63,7 +65,7 @@ function readingOrder(detections: Detection[]): Detection[] {
  */
 export function groupDetections(detections: Detection[]): GroupedHand {
   const notes: string[] = [];
-  if (detections.length === 0) return { concealed: [], winTile: null, melds: [], notes };
+  if (detections.length === 0) return { concealed: [], winTile: null, melds: [], notes, layoutUncertain: false };
 
   const items = detections.map((d) => ({ d, box: aabb(d) }));
   const tileW = median(items.map((i) => Math.min(i.box.ew, i.box.eh)));
@@ -103,8 +105,9 @@ export function groupDetections(detections: Detection[]): GroupedHand {
       winTile,
       melds: [] as Meld[],
       notes: [
-        "照片里的牌没有排成常见的和了形状，已按从左到右、从上到下全部放入手牌。请删改，并自行标出副露与和了牌。",
+        "未能区分手牌、和了牌和副露，已按顺序填入，请逐张核对。请删改，并自行标出副露与和了牌。",
       ],
+      layoutUncertain: true,
     };
   };
 
@@ -150,5 +153,5 @@ export function groupDetections(detections: Detection[]): GroupedHand {
     winTile = concealed.pop()!;
     notes.push("未找到单独放置的和了牌，已默认手牌最右边一张，请确认");
   }
-  return { concealed, winTile, melds, notes };
+  return { concealed, winTile, melds, notes, layoutUncertain: false };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Settings2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppHeader } from "@/components/app-header";
 import { Calculator, useScore } from "@/components/calculator";
 import { DEFAULT_CONTEXT, type ContextDraft } from "@/components/context-form";
@@ -10,6 +10,7 @@ import { RulesForm } from "@/components/rules-form";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { DEFAULT_RULES, type Rules } from "@/lib/mahjong/types";
+import { preloadDetector } from "@/lib/vision/detector";
 import { cn } from "@/lib/utils";
 
 export function CalcView() {
@@ -17,6 +18,10 @@ export function CalcView() {
   const [ctx, setCtx] = useState<ContextDraft>(DEFAULT_CONTEXT);
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES);
   const outcome = useScore(draft, ctx, rules);
+
+  useEffect(() => {
+    preloadDetector();
+  }, []);
 
   function setPlayers(playerCount: 3 | 4) {
     setCtx({
@@ -64,7 +69,7 @@ export function CalcView() {
           </Sheet>
         }
       />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-32 lg:pb-6">
         <Calculator
           draft={draft}
           onDraftChange={setDraft}
