@@ -168,16 +168,23 @@ export function focusHandDetections(detections: Detection[]): Detection[] {
       }
     }
   }
-  const scored = groups
-    .map((c) => {
-      const size = c.reduce((s, x) => s + x.size, 0) / c.length;
-      return { c, size, n: c.length, score: size * Math.sqrt(c.length) };
-    })
-    .sort((a, b) => b.score - a.score);
-  const best = scored[0];
+  const scored = groups.map((c) => {
+    const size = c.reduce((s, x) => s + x.size, 0) / c.length;
+    const cy = c.reduce((s, x) => s + x.d.cy, 0) / c.length;
+    return { c, size, n: c.length, cy };
+  });
+  // Prefer the nearest group among tiles that are similarly large. A distant
+  // river can outnumber a closer hand, especially when the hand is seen edge-on.
+  const viable = scored.filter((g) => g.n >= 2);
+  const pool = viable.length > 0 ? viable : scored;
+  const maxSize = Math.max(...pool.map((g) => g.size));
+  const best = [...pool]
+    .filter((g) => g.size >= maxSize * 0.85)
+    .sort((a, b) => b.cy - a.cy || b.n - a.n || b.size - a.size)[0];
   if (!best || best.n >= detections.length * 0.85) return detections;
   const kept = [best];
-  for (const group of scored.slice(1)) {
+  for (const group of scored) {
+    if (group === best) continue;
     if (group.n < 2 || group.size < best.size * 0.78) continue;
     const close = group.c.some((x) =>
       best.c.some((y) => Math.hypot(x.d.cx - y.d.cx, x.d.cy - y.d.cy) < best.size * 3.2),
@@ -185,7 +192,14 @@ export function focusHandDetections(detections: Detection[]): Detection[] {
     if (close) kept.push(group);
   }
   const focused = kept.flatMap((g) => g.c.map((x) => x.d));
-  return focused.length >= 4 ? focused : detections;
+  if (focused.length >= 4) return focused;
+  const focusedSize = focused.reduce((s, d) => s + Math.max(aabb(d).ew, aabb(d).eh), 0) / focused.length;
+  const rest = detections.filter((d) => !focused.includes(d));
+  const restSize = rest.length
+    ? rest.reduce((s, d) => s + Math.max(aabb(d).ew, aabb(d).eh), 0) / rest.length
+    : 0;
+  if (focused.length >= 2 && rest.length > 0 && focusedSize >= restSize * 1.08) return focused;
+  return detections;
 }
 
 /** Count round pips on a pin tile face. Returns null when the crop is unreadable. */

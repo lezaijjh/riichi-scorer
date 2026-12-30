@@ -25,6 +25,20 @@ describe("focusHandDetections", () => {
     const focused = focusHandDetections([...hand, ...clutter]);
     expect(focused.map((d) => d.tile).sort()).toEqual(hand.map((d) => d.tile).sort());
   });
+
+  it("keeps a nearer larger hand even when a distant river has more tiles", () => {
+    const hand = ["4m", "6m", "8m"].map((t, i) => tile(t, 80 + i * 90, 420, 120));
+    const river = Array.from({ length: 18 }, (_, i) => tile(`${(i % 9) + 1}p`, 40 + (i % 6) * 70, 40 + Math.floor(i / 6) * 70, 90));
+    const focused = focusHandDetections([...hand, ...river]);
+    expect(focused.map((d) => d.tile).sort()).toEqual(hand.map((d) => d.tile).sort());
+  });
+
+  it("keeps a nearby meld of similar size", () => {
+    const hand = ["1m", "2m", "3m", "4m", "5m", "6m", "7m"].map((t, i) => tile(t, 40 + i * 50, 220, 60));
+    const meld = ["5p", "5p", "5p"].map((t, i) => tile(t, 420 + i * 48, 220, 58));
+    const focused = focusHandDetections([...hand, ...meld]);
+    expect(focused).toHaveLength(10);
+  });
 });
 
 describe("refinePinTile", () => {
